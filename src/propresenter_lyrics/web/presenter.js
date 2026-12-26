@@ -209,30 +209,38 @@
 
   /* ---------- live editing ---------- */
   var editing = -1;
+  // the rows of a slide: its lyric rows, then the title page's boxes
+  function rowLists(sl) {
+    return [sl.rows || []].concat((sl.boxes || []).map(function (b) { return b.rows || []; }));
+  }
+
   function openEditor(k) {
     editing = k;
     var sl = slideAt(k), form = $("ed-fields");
     form.textContent = "";
     $("ed-title").textContent = "Edit: " + sl.section + " (slide " + (flat[k].i + 1) + ")";
-    sl.rows.forEach(function (r, idx) {
-      if (r.role === "pinyin" || r.role === "spacer") return;
-      var wrap = document.createElement("label"); wrap.className = "ed-row";
-      var cap = document.createElement("span");
-      cap.textContent = r.role === "translation" ? "Translation" : "Lyric";
-      var inp = document.createElement("input"); inp.type = "text"; inp.value = r.text;
-      inp.dataset.idx = idx;
-      wrap.append(cap, inp);
-      var prev = sl.rows[idx - 1];
-      if (r.cjk && prev && prev.role === "pinyin") {
-        var py = document.createElement("small"); py.className = "ed-py";
-        var upd = function () {
-          var p = PPSlides.pinyinLine(inp.value);
-          py.textContent = "Pinyin: " + (p === null && !window.pinyinPro ? "(not available)" : (p || "—"));
-        };
-        inp.addEventListener("input", upd); upd();
-        wrap.appendChild(py);
-      }
-      form.appendChild(wrap);
+    rowLists(sl).forEach(function (rows, li) {
+      rows.forEach(function (r, idx) {
+        if (r.role === "pinyin" || r.role === "spacer") return;
+        var wrap = document.createElement("label"); wrap.className = "ed-row";
+        var cap = document.createElement("span");
+        cap.textContent = r.role === "translation" ? "Translation" :
+                          r.role === "title" ? "Title" : "Lyric";
+        var inp = document.createElement("input"); inp.type = "text"; inp.value = r.text;
+        inp.dataset.list = li; inp.dataset.idx = idx;
+        wrap.append(cap, inp);
+        var prev = rows[idx - 1];
+        if (r.cjk && prev && prev.role === "pinyin") {
+          var py = document.createElement("small"); py.className = "ed-py";
+          var upd = function () {
+            var p = PPSlides.pinyinLine(inp.value);
+            py.textContent = "Pinyin: " + (p === null && !window.pinyinPro ? "(not available)" : (p || "—"));
+          };
+          inp.addEventListener("input", upd); upd();
+          wrap.appendChild(py);
+        }
+        form.appendChild(wrap);
+      });
     });
     $("editor").hidden = false;
     var first = form.querySelector("input"); if (first) first.focus();
@@ -247,12 +255,12 @@
     // apply to this slide and every repeat of it ([Order]) in the same song
     flat.forEach(function (f, k) {
       if (f.song !== song || slideAt(k).key !== key) return;
-      var sl = slideAt(k), changed = false;
+      var sl = slideAt(k), changed = false, lists = rowLists(sl);
       inputs.forEach(function (inp) {
-        var idx = +inp.dataset.idx, row = sl.rows[idx];
-        if (row.text === inp.value) return;
+        var rows = lists[+inp.dataset.list], idx = +inp.dataset.idx, row = rows && rows[idx];
+        if (!row || row.text === inp.value) return;
         row.text = inp.value; changed = true;
-        var prev = sl.rows[idx - 1];
+        var prev = rows[idx - 1];
         if (row.cjk && prev && prev.role === "pinyin") {
           var p = PPSlides.pinyinLine(inp.value);
           if (p !== null || window.pinyinPro) prev.text = p || "";

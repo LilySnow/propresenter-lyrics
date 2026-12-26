@@ -75,6 +75,11 @@ def deck(song):
             "rows": [_row_json(r) for r in sl["rows"]],
             "box": [_num(v) for v in sl["box"]] if sl["box"] else None,
             "valign": sl["valign"] if sl["valign"] in ("top", "middle", "bottom") else "middle",
+            # the title page: its own text boxes (each with its rows)
+            "boxes": [{"rows": [_row_json(r) for r in bx["rows"]],
+                       "box": [_num(v) for v in bx["box"]],
+                       "valign": bx["valign"] if bx["valign"] in ("top", "middle", "bottom")
+                       else "middle"} for bx in sl.get("boxes") or []],
             "title": None if not t else {
                 "text": str(t["text"]), "font": str(t["font"]), "family": str(t["family"]),
                 "size": _num(t["size"], 40), "box": [_num(v) for v in t["box"]],

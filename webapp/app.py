@@ -40,7 +40,7 @@ HAS_KEY = bool(os.environ.get("ANTHROPIC_API_KEY"))
 WEB_DEFAULTS = {"margins": {"top": 0}}
 
 EXAMPLE = """[Title]
-使我们合一
+使我们合一 | Breng ons samen
 
 [Order]
 V1 C V2 C
@@ -326,8 +326,10 @@ with st.sidebar:
     la_font, la_font_start = font_choice(
         "Latin font", "latin", resolved["latin"]["primary"],
         "Pinyin, Dutch/English lyrics and translations, and the song title.", "fla")
-    st.caption("These fonts come with every Mac. If a font isn't installed on the "
-               "computer running ProPresenter, it shows a different one.")
+    st.caption("These fonts come with every Mac, except Noto Sans SC: it is free "
+               "from Google Fonts, and must be installed (the files in its "
+               "\"static\" folder) on the computer running ProPresenter. A font "
+               "that isn't installed there shows up as a different one.")
 
     st.subheader("Chinese lyric lines")
     zh_pinyin = st.number_input("Pinyin size", 10, 400, int(base["chinese"]["pinyin"]["size"]), key=k("zp"))
@@ -337,6 +339,43 @@ with st.sidebar:
     st.subheader("Dutch / English lyric lines")
     la_primary = st.number_input("Lyric size", 10, 400, int(base["latin"]["primary"]["size"]), key=k("lp"))
     la_trans = st.number_input("Chinese translation size", 10, 400, int(base["latin"]["translation"]["size"]), key=k("lt"))
+
+    st.subheader("Title page")
+    tp_base = base.get("title_page") or {}
+    tp_on = st.checkbox(
+        "Start each song with a title page", value=bool(tp_base.get("enabled", True)),
+        key=k("tpon"), help="A big title as the first slide, made from the [Title] line: "
+        "\"中文 | Dutch\" puts the Chinese title on top, \"Dutch | 中文\" the "
+        "Dutch/English one. A title too long for one line goes over two lines at the "
+        "same size; use // in it to break "
+        "it where you want.")
+    tp_choices = {}
+    if tp_on:
+        tp_places = [
+            ("chinese", "chinese", "Chinese title (on top, or alone)"),
+            ("chinese_below", "chinese", "Chinese title under a Dutch/English one"),
+            ("latin_only", "latin", "Dutch/English title alone"),
+            ("latin", "latin", "Dutch/English title above a Chinese one"),
+            ("latin_below", "latin", "Dutch/English title under a Chinese one"),
+        ]
+        for style, kind, label in tp_places:
+            st_cfg = dict(make_pro.DEFAULT_CONFIG["title_page"][style])
+            st_cfg.update(tp_base.get(style) or {})
+            ps, family = make_pro.font_names(st_cfg["font"], kind)
+            names = list(make_pro.FONT_CATALOG[kind])
+            start = next((n for n, (p_, _) in make_pro.FONT_CATALOG[kind].items()
+                          if p_ == ps), None)
+            if start is None:                 # a font of your own, from a config file
+                start = str(st_cfg["font"])
+                names.insert(0, start)
+            c1, c2 = st.columns([3, 2])
+            with c1:
+                font = st.selectbox(label, names, index=names.index(start),
+                                    key=k("tpf-" + style))
+            with c2:
+                size = st.number_input("Size", 10, 400, int(float(st_cfg["size"])),
+                                       key=k("tps-" + style))
+            tp_choices[style] = {"font": font, "size": size}
 
     st.subheader("Layout")
     title_size = st.number_input("Song title size", 10, 400, int(base["title"]["size"]), key=k("ts"))
@@ -376,6 +415,14 @@ cfg["vertical_align"] = valign
 cfg["margins"] = {"left": m_side, "right": m_side, "top": m_top, "bottom": m_bottom}
 cfg["stroke"]["width"] = stroke
 cfg["translation_gap"] = gap
+cfg["title_page"] = copy.deepcopy(base.get("title_page") or {})
+cfg["title_page"]["enabled"] = tp_on
+for style, choice in tp_choices.items():
+    place = dict(cfg["title_page"].get(style) or {})
+    if choice["font"] != place.get("font"):
+        place.pop("family", None)            # a new font brings its own family
+    place.update(choice)
+    cfg["title_page"][style] = place
 # Fonts: a changed drop-down applies to every tier of that kind. An unchanged one
 # leaves the config as it is (so per-line fonts from an uploaded file survive).
 cfg.setdefault("fonts", {})
@@ -404,6 +451,9 @@ with st.expander("How to write the lyrics"):
     st.markdown("""
 - Start each part with a tag on its own line: `[Title]`, `[Verse 1]`, `[Chorus]`,
   `[Bridge]`, `[Pre-Chorus]`, `[Intro]`, `[Outro]`, `[Tag]` …
+- **Title page:** the `[Title]` line becomes the song's first slide. Put the
+  title to show on top first: `使我们合一 | Breng ons samen` (Chinese on top) or
+  `Breng ons samen | 使我们合一` (Dutch/English on top), or just one title.
 - Put a translation after a bar: `在你的爱里面 | In uw liefde`
 - `//` inside a line = line break. `//` on its own line = new slide.
   Otherwise each lyric line gets its own slide.

@@ -66,7 +66,8 @@ from slide_layout import (  # noqa: F401  (re-exported)
     parse_color, TITLE_SECTION_NAMES, parse_sections, CJK_FONT_NAME,
     CJK_FONT_FAMILY, pick_font, pinyin_line, DEFAULT_SEPS, split_pair, _row,
     _spacer_row, build_page_rows, has_cjk, normalize_latin_punct, parse_title,
-    lyric_box, layout_song, parse_order, section_code, resolve_order, play_slides)
+    lyric_box, layout_song, parse_order, section_code, resolve_order, play_slides,
+    is_bold_font, title_page_slide, TITLE_PAGE_BOXES)
 
 
 # ---------------------------------------------------------------------------
@@ -155,8 +156,11 @@ def _pp_rtf(runs, color_rgb, stroke, align="center"):
     body = []
     for i, (fn, _, size, text) in enumerate(runs):
         nl = "\\\n" if i < len(runs) - 1 else ""
-        body.append("\\f%d\\fs%d \\cf2 \\CocoaLigature0 %s%s%s"
-                    % (fidx[fn], int(round(float(size) * 2)), stok, rtf_escape(text), nl))
+        # a bold face (Arial-BoldMT, ...) is marked \b, as ProPresenter does
+        bold = "\\b" if is_bold_font(fn) else ""
+        body.append("\\f%d%s\\fs%d \\cf2 \\CocoaLigature0 %s%s%s"
+                    % (fidx[fn], bold, int(round(float(size) * 2)), stok,
+                       rtf_escape(text), nl))
     return (head + "".join(body) + "}").encode("utf-8")
 
 
@@ -184,6 +188,8 @@ def _add_original_fonts(txt, runs):
         ca.original_font.name = fn
         ca.original_font.size = float(size)
         ca.original_font.family = family
+        if is_bold_font(fn):
+            ca.original_font.bold = True
         pos += n + 1
 
 
@@ -221,6 +227,8 @@ def _apply_text_attrs(txt, *, font_name, font_family, size, color_rgb, stroke,
     txt.attributes.font.name = font_name
     txt.attributes.font.family = font_family
     txt.attributes.font.size = float(size)
+    if is_bold_font(font_name):
+        txt.attributes.font.bold = True
     txt.attributes.text_solid_fill.red = r / 255.0
     txt.attributes.text_solid_fill.green = g / 255.0
     txt.attributes.text_solid_fill.blue = b / 255.0
@@ -386,6 +394,8 @@ def write_presentation(song, name=None):
             base.draws_background_color = False
 
             _add_rows_element(base, sl["rows"], sl["box"], sl["valign"], cfg)
+            for bx in sl.get("boxes") or []:        # the title page's text boxes
+                _add_rows_element(base, bx["rows"], bx["box"], bx["valign"], cfg)
 
             t = sl["title"]
             if t:

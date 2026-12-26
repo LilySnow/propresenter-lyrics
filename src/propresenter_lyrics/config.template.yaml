@@ -34,11 +34,15 @@ fonts:
   # PingFang TC, PingFang TC Medium, PingFang TC Semibold   (TC = Traditional)
   # Heiti SC, Heiti TC, Songti SC, Songti SC Bold, Songti TC, Songti TC Bold,
   # Hiragino Sans GB, Hiragino Sans GB W6
+  # Noto Sans SC, Noto Sans SC Medium, Noto Sans SC SemiBold, Noto Sans SC Bold
+  #   (free from Google Fonts, not on a Mac by default: install the files from
+  #    its "static" folder on every computer that runs ProPresenter)
   latin: Helvetica Neue            # pinyin, Dutch/English text and the song title
   # Helvetica Neue, Helvetica Neue Medium, Helvetica Neue Bold,
   # Helvetica, Helvetica Bold, Arial, Arial Bold,
   # Avenir Next, Avenir Next Demi Bold, Avenir Next Bold, Futura, Gill Sans,
-  # Optima, Georgia, Times New Roman, Verdana, Trebuchet MS
+  # Optima, Georgia, Times New Roman, Verdana, Trebuchet MS,
+  # Noto Sans SC (and its Medium / SemiBold / Bold; install it first, see above)
   # A font you installed yourself also works: use its exact name from Font Book.
 
 # Sizes. When the MAIN lyric line is Chinese:
@@ -67,6 +71,31 @@ title:
   left_margin: 50
   right_margin: 110                # larger = title sits further from the edge
   bottom_margin: 20
+
+# Title page: a big title as the first slide of each song, from the [Title] line.
+#   [Title] 中文 | Dutch   -> Chinese title on top, Dutch/English below
+#   [Title] Dutch | 中文   -> Dutch/English title on top, Chinese below
+#   [Title] 中文  (or Dutch/English alone) -> just that title
+# Positions come from the church's ProPresenter template.
+# A title too long for one line goes over two lines at the same size;
+# // inside the title breaks it where you want.
+title_page:
+  enabled: true                    # false = no title page
+  chinese:                         # Chinese title on top, or alone
+    font: PingFang SC Medium
+    size: 140
+  latin:                           # Dutch/English title above a Chinese one
+    font: Arial Bold
+    size: 120
+  latin_only:                      # Dutch/English title alone
+    font: Arial Bold
+    size: 130
+  chinese_below:                   # Chinese title under a Dutch/English one
+    font: PingFang SC
+    size: 120
+  latin_below:                     # Dutch/English title under a Chinese one
+    font: Arial
+    size: 120
 
 markers:
   page_break: "//"                 # a line that is just // starts a new page

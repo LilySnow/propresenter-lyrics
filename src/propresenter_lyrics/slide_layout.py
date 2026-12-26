@@ -37,6 +37,9 @@ play in the order they are written. See parse_order / resolve_order.
 SONG TITLE: a [Title] section ([标题] and [歌名] work too; @title / Title: /
 标题： lines are also accepted). It is shown small on every slide, bottom-right
 by default (config: title size / align / margins), and names the document.
+It also becomes a TITLE PAGE, the song's first slide (see title_page_slide):
+    [Title] 使我们合一 | Breng ons samen   -> Chinese on top, Dutch below
+    [Title] Breng ons samen | 使我们合一   -> Dutch/English on top, Chinese below
 
 TRANSLATIONS + PINYIN: put the translation after a bar on the lyric line
 (| or full-width ｜ and similar).
@@ -56,7 +59,7 @@ config.template.yaml, or `pp-make --init-config`): one font for Chinese and one
 for Latin text, sizes per kind of line, white text with a black outline.
 """
 
-import os, sys, re
+import os, sys, re, unicodedata
 
 # shared deterministic tag handling (works as a script and when installed)
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -94,6 +97,12 @@ FONT_CATALOG = {
         "Songti TC Bold":       ("STSongti-TC-Bold",    "Songti TC"),
         "Hiragino Sans GB":     ("HiraginoSansGB-W3",   "Hiragino Sans GB"),
         "Hiragino Sans GB W6":  ("HiraginoSansGB-W6",   "Hiragino Sans GB"),
+        # free from Google Fonts; NOT on a Mac by default: install the files
+        # from its "static" folder on every computer that runs ProPresenter
+        "Noto Sans SC":          ("NotoSansSC-Regular",  "Noto Sans SC"),
+        "Noto Sans SC Medium":   ("NotoSansSC-Medium",   "Noto Sans SC"),
+        "Noto Sans SC SemiBold": ("NotoSansSC-SemiBold", "Noto Sans SC"),
+        "Noto Sans SC Bold":     ("NotoSansSC-Bold",     "Noto Sans SC"),
     },
     "latin": {
         "Helvetica Neue":        ("HelveticaNeue",        "Helvetica Neue"),
@@ -113,6 +122,11 @@ FONT_CATALOG = {
         "Times New Roman":       ("TimesNewRomanPSMT",    "Times New Roman"),
         "Verdana":               ("Verdana",              "Verdana"),
         "Trebuchet MS":          ("TrebuchetMS",          "Trebuchet MS"),
+        # Noto Sans SC has Latin letters too (install it first, see above)
+        "Noto Sans SC":          ("NotoSansSC-Regular",   "Noto Sans SC"),
+        "Noto Sans SC Medium":   ("NotoSansSC-Medium",    "Noto Sans SC"),
+        "Noto Sans SC SemiBold": ("NotoSansSC-SemiBold",  "Noto Sans SC"),
+        "Noto Sans SC Bold":     ("NotoSansSC-Bold",      "Noto Sans SC"),
     },
 }
 
@@ -138,6 +152,16 @@ def font_names(name, kind):
             if want in (key.lower(), val[0].lower()):
                 return val
     return str(name).strip(), str(name).strip()
+
+
+_BOLD_RE = re.compile(r"(semi|demi|extra|ultra)?bold|heavy|black|^w[6-9]$", re.I)
+
+
+def is_bold_font(ps_name):
+    """True for a bold face (Arial-BoldMT, PingFangSC-Semibold, ...): macOS marks
+    such text bold in the RTF, so ProPresenter's own files do too."""
+    style = str(ps_name).rsplit("-", 1)[-1] if "-" in str(ps_name) else ""
+    return bool(_BOLD_RE.search(style))
 
 
 def resolve_fonts(cfg):
@@ -189,6 +213,16 @@ DEFAULT_CONFIG = {
               "bottom_margin": 20},
     "markers": {"page_break": "//", "line_break": "//",
                 "translation_sep": "|｜∣│"},  # any of these splits lyric | translation
+    # a big title as the first slide of each song, made from the [Title] line:
+    # "中文 | Dutch" -> Chinese on top; "Dutch | 中文" -> Dutch/English on top
+    "title_page": {
+        "enabled": True,
+        "chinese":       {"font": "PingFang SC Medium", "size": 140},  # on top, or alone
+        "latin":         {"font": "Arial Bold",         "size": 120},  # on top, Chinese below
+        "latin_only":    {"font": "Arial Bold",         "size": 130},  # alone
+        "chinese_below": {"font": "PingFang SC",        "size": 120},  # under a Dutch title
+        "latin_below":   {"font": "Arial",              "size": 120},  # under a Chinese title
+    },
 }
 
 
@@ -564,7 +598,9 @@ def _order_tokens(s):
 
 def section_code(name):
     """Short code for a section name: Verse 1 -> V1, Chorus -> C,
-    Pre-Chorus -> PC, Chorus 2 -> C2."""
+    Pre-Chorus -> PC, Chorus 2 -> C2. The title page stays "Title" (T is Tag)."""
+    if name.strip() == "Title":
+        return "Title"
     words = [w for w in re.split(r"[\s\-_]+", name.strip()) if w]
     num = ""
     if words and words[-1].isdigit():
@@ -631,6 +667,178 @@ def lyric_box(cfg):
     return (ml, mt, slide_w - ml - mr, slide_h - mt - mb)
 
 
+# ---------------------------------------------------------------------------
+# Title page: a big title as the first slide of each song
+# ---------------------------------------------------------------------------
+# Text boxes (x, y, w, h) on a 1920x1080 slide, copied from the church's
+# ProPresenter template (Title_-1.pro); scaled for other slide sizes.
+TITLE_PAGE_BOXES = {
+    "chinese_only": [(81.0, 222.2, 1757.93, 392.0)],
+    "chinese_top":  [(81.0, 187.2, 1757.93, 392.0),     # Chinese title
+                     (48.9, 507.9, 1822.19, 187.34)],   # Dutch/English below
+    "latin_only":   [(81.0, 296.4, 1757.93, 243.6)],
+    "latin_top":    [(81.0, 239.2, 1757.93, 243.6),     # Dutch/English title
+                     (48.9, 482.8, 1822.19, 187.34)],   # Chinese below
+}
+TITLE_PAGE_COLOR = (0.0, 0.55, 0.55)     # the "Title" group in ProPresenter
+
+
+# Widths of the printable ASCII characters (space .. ~) in Arial / Helvetica,
+# in 1/1000 of the font size (the standard metrics; Liberation Sans has the same).
+_ARIAL_W = [
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+    1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584]
+_ARIAL_BOLD_W = [
+    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611,
+    975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556,
+    333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611,
+    611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584]
+
+
+def _text_width_em(text, bold=False):
+    """Approximate width of one line, in multiples of the font size: Arial's
+    widths for Latin letters (é counts as e), 1 for Chinese characters. Other
+    fonts differ a little; this only decides when a long title needs two lines."""
+    table = _ARIAL_BOLD_W if bold else _ARIAL_W
+    w = 0.0
+    for ch in text:
+        if has_cjk(ch) or unicodedata.east_asian_width(ch) in ("W", "F"):
+            w += 1.0
+            continue
+        base = unicodedata.normalize("NFD", ch)[:1] or ch
+        o = ord(base)
+        w += (table[o - 32] if 32 <= o <= 126 else 600) / 1000.0
+    return w
+
+
+_LINE_HEIGHT = {True: 1.4, False: 1.15}   # x font size: Chinese fonts / Latin
+_BREAK_AFTER = ",;:.!?-–—，、；：。！？"
+
+
+def _two_lines(text, bold=False):
+    """Split a title over two lines, as evenly as possible: Latin text at a
+    space (preferring one after a comma), Chinese between characters
+    (preferring after punctuation or a space)."""
+    text = text.strip()
+    cands = []
+    for i in range(1, len(text)):
+        a, b = text[:i], text[i:]
+        if text[i - 1] == " " or text[i] == " ":
+            pass                                   # at a space
+        elif has_cjk(text[i - 1]) and has_cjk(text[i]):
+            pass                                   # between Chinese characters
+        elif text[i - 1] in _BREAK_AFTER and has_cjk(text[i - 1]):
+            pass                                   # after Chinese punctuation
+        else:
+            continue
+        a, b = a.rstrip(), b.lstrip()
+        if not a or not b:
+            continue
+        w = max(_text_width_em(a, bold), _text_width_em(b, bold))
+        cands.append((w, a[-1] in _BREAK_AFTER or text[i - 1] in _BREAK_AFTER, a, b))
+    if not cands:
+        return [text]
+    best = min(c[0] for c in cands)
+    # a break after punctuation wins if its longer line is at most ~12% longer
+    nice = [c for c in cands if c[1] and c[0] <= best * 1.12]
+    w, _, a, b = min(nice or cands, key=lambda c: c[0])
+    return [a, b]
+
+
+def _title_lines(text, size, width, bold, line_break):
+    """The lines of one title and their font size. '//' breaks are kept; a
+    title too wide for one line goes over two lines at the same size; only
+    if a line is still too wide does the size go down (to at least 40%)."""
+    lines = split_linebreaks(text, line_break) or [text.strip()]
+    fits = lambda ln, sz: _text_width_em(ln, bold) * sz <= width * 0.98
+    if len(lines) == 1 and not fits(lines[0], size):
+        lines = _two_lines(lines[0], bold)
+    widest = max(_text_width_em(ln, bold) for ln in lines)
+    if widest * size > width * 0.98:
+        size = max(round(size * 0.4), int(width * 0.98 / widest))
+    return lines, size
+
+
+def _title_page_font(tp, style):
+    """(PostScript name, family, size) for one place on the title page."""
+    st = dict(DEFAULT_CONFIG["title_page"][style]); st.update(tp.get(style) or {})
+    font, family = font_names(st["font"], style.split("_")[0])
+    if st.get("family"):
+        family = st["family"]
+    try:
+        size = float(st["size"])
+    except (TypeError, ValueError):
+        size = float(DEFAULT_CONFIG["title_page"][style]["size"])
+    return font, family, size
+
+
+def title_page_slide(title, cfg):
+    """The title page for a [Title] line, or None (no title / turned off).
+
+        "中文 | Dutch"  -> Chinese title on top, Dutch/English below
+        "中文"          -> Chinese title only
+        "Dutch | 中文"  -> Dutch/English title on top, Chinese below
+        "Dutch"         -> Dutch/English title only (English likewise)
+    A title too long for one line goes over two lines at the same font size
+    ('//' inside a part breaks it where you want). Its box then grows away
+    from the other title (the top one upwards, the lower one downwards), so
+    the two never overlap. cfg must have gone through resolve_fonts."""
+    tp = cfg.get("title_page") or {}
+    if not title or not tp.get("enabled", True):
+        return None
+    seps = cfg["markers"].get("translation_sep", DEFAULT_SEPS)
+    if isinstance(seps, (list, tuple)):
+        seps = "".join(seps)
+    top, below = split_pair(title, seps)
+    if not top:
+        return None
+    lb = cfg["markers"]["line_break"]
+    top_cjk = has_cjk(top)
+    kind = "chinese" if top_cjk else "latin"
+    layout = kind + ("_top" if below else "_only")
+    if below:
+        parts = [(top, kind, "up"),
+                 (below, ("latin" if top_cjk else "chinese") + "_below", "down")]
+    else:   # a Chinese title alone uses the Chinese place; Dutch has its own
+        parts = [(top, "chinese" if top_cjk else "latin_only", "centre")]
+    sx = float(cfg["slide"]["width"]) / 1920.0
+    sy = float(cfg["slide"]["height"]) / 1080.0
+    boxes = []
+    for (text, style, grow), b in zip(parts, TITLE_PAGE_BOXES[layout]):
+        font, family, size = _title_page_font(tp, style)
+        cjk = has_cjk(text)
+        if cjk and style.startswith("latin") and \
+                (font, family) not in FONT_CATALOG["chinese"].values():
+            # Chinese text where a Latin title goes ("中文 | 中文"): a font with
+            # Chinese glyphs, at this place's size
+            font, family, _ = _title_page_font(
+                tp, "chinese_below" if style == "latin_below" else "chinese")
+        x, y, w, h = b[0] * sx, b[1] * sy, b[2] * sx, b[3] * sy
+        bold = is_bold_font(font)
+        lines, size = _title_lines(text, size, w, bold, lb)
+        # more lines: keep the edge of the text that faces the other title
+        # where one line would have it, and make the box tall enough
+        line_h = size * _LINE_HEIGHT[cjk]
+        extra = (len(lines) - 1) * line_h
+        cy = y + h / 2 + {"up": -extra / 2, "down": extra / 2}.get(grow, 0.0)
+        h = max(h, len(lines) * line_h)
+        box = (x, cy - h / 2, w, h)
+        rows = []
+        for ln in lines:
+            r = _row(ln, {"font": font, "family": family, "size": size}, role="title")
+            r["bold"] = bold
+            rows.append(r)
+        boxes.append({"rows": rows, "box": box, "valign": "middle"})
+    return {"rows": [], "box": None, "valign": "middle", "title": None,
+            "boxes": boxes, "title_page": True}
+
+
 def layout_song(text, cfg, *, group_name="Lyrics", footer_title=None):
     """Lay out a song. Returns a plain dict (no output format involved):
 
@@ -641,7 +849,10 @@ def layout_song(text, cfg, *, group_name="Lyrics", footer_title=None):
      "sections": [{"name", "color": (r,g,b) 0-1,
                    "slides": [{"rows": [{text, font, family, size, cjk}],
                                "box": (x,y,w,h) | None, "valign": top|middle|bottom,
-                               "title": {text, font, family, size, box, align} | None}]}]}
+                               "title": {text, font, family, size, box, align} | None,
+                               "boxes": [{"rows", "box", "valign"}]  (title page only)}]}]}
+    With a [Title] the first section is the title page (see title_page_slide;
+    config title_page.enabled: false leaves it out).
     """
     notes = []
     # take out the [Order] section first, so it is never read as lyrics
@@ -693,6 +904,13 @@ def layout_song(text, cfg, *, group_name="Lyrics", footer_title=None):
         order, order_notes = resolve_order(order_tokens, out_sections)
         notes.extend(order_notes)
         order = order or None              # nothing matched -> written order
+
+    tp_slide = title_page_slide(title, cfg)
+    if tp_slide:                           # the title page comes first
+        out_sections.insert(0, {"name": "Title", "color": TITLE_PAGE_COLOR,
+                                "slides": [tp_slide], "title_page": True})
+        if order:
+            order = [0] + [i + 1 for i in order]
 
     return {"title": title, "notes": notes, "cfg": cfg,
             "slide_size": (slide_w, slide_h), "text_color": cfg["text_color"],

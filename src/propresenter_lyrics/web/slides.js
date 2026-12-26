@@ -4,7 +4,8 @@
  * draw slides exactly the same way. Input is a "deck" (JSON):
  *   {slide_size:[w,h], text_color:[r,g,b], stroke:{width, color:[r,g,b]},
  *    slides:[{section, color:[r,g,b], rows:[{text,font,family,size,cjk,role}],
- *             box:[x,y,w,h]|null, valign, title:{text,font,family,size,box,align}|null}]}
+ *             box:[x,y,w,h]|null, valign, title:{text,font,family,size,box,align}|null,
+ *             boxes:[{rows, box, valign}]   (the title page's text boxes)}]}
  * All text is inserted as text (never as HTML), so lyrics can't inject markup.
  */
 (function (root) {
@@ -90,6 +91,15 @@
       });
       s.appendChild(b);
     }
+    (slide.boxes || []).forEach(function (bx) {        // title page
+      var just = {top: "flex-start", bottom: "flex-end"}[bx.valign] || "center";
+      var b = boxEl(doc, bx.box, just, "center");
+      b.classList.add("pp-titlepage");
+      (bx.rows || []).forEach(function (r) {
+        b.appendChild(rowEl(doc, r.text, r.font, r.family, r.cjk, r.size, deck));
+      });
+      s.appendChild(b);
+    });
     var t = slide.title;
     if (t) {
       var tb = boxEl(doc, t.box, "flex-end", pick(t.align, ["left", "center", "right"], "center"));

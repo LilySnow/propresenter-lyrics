@@ -112,7 +112,7 @@ licence, `web/pinyin-pro.LICENSE.txt`) for pinyin of lines edited live.
 
 ```
 [Title]
-使我们合一
+使我们合一 | Breng ons samen
 
 [Verse 1]
 求主留我於十架//在彼有生命水 | Heer, houd mij dicht bij het kruis//Daar stroomt het water
@@ -122,7 +122,14 @@ licence, `web/pinyin-pro.LICENSE.txt`) for pinyin of lines edited live.
 https://youtu.be/xxxx
 ```
 
-- `[Title]` — song name, shown small in a corner and used as the document name.
+- `[Title]` — song name: shown small in a corner, used as the document name,
+  and made into a **title page**, the first slide of the song (its own group,
+  "Title"). Put the part to show on top first:
+  `中文 | Dutch` → Chinese title on top, Dutch/English below;
+  `Dutch | 中文` → Dutch/English on top, Chinese below; `中文` or `Dutch` alone
+  → just that title. A title too long for one line goes over two lines at the
+  same font size (`//` in it breaks it where you want). Fonts, sizes and positions follow the church's ProPresenter
+  template (config `title_page`; `enabled: false` leaves the title page out).
 - `[Verse 1]`, `[Chorus 2]`, … — coloured groups. Numbers are preserved, and
   typos such as `[Chrous]` are corrected automatically. Give a section its own
   colour with `[Bridge | #8800cc]`.
@@ -158,7 +165,22 @@ fonts:
   latin: Helvetica Neue    # or Arial, Avenir Next, Futura, Gill Sans, Georgia, ...
 ```
 
-The template lists the fonts that come with every Mac. ProPresenter can only show
+The title page has a font and size for each of its five places:
+
+```yaml
+title_page:
+  enabled: true
+  chinese:       {font: PingFang SC Medium, size: 140}  # Chinese title on top, or alone
+  latin:         {font: Arial Bold,         size: 120}  # Dutch/English title above a Chinese one
+  latin_only:    {font: Arial Bold,         size: 130}  # Dutch/English title alone
+  chinese_below: {font: PingFang SC,        size: 120}  # Chinese title under a Dutch one
+  latin_below:   {font: Arial,              size: 120}  # Dutch/English title under a Chinese one
+```
+
+The template lists the fonts that come with every Mac, plus **Noto Sans SC**
+(free from Google Fonts, Chinese and Latin letters in one font): install the
+files from its `static` folder, not the variable font, or ProPresenter won't
+list it. ProPresenter can only show
 fonts installed on the computer that runs it. Create a config you can edit with:
 
 ```bash
