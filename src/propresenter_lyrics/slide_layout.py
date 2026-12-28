@@ -36,7 +36,8 @@ play in the order they are written. See parse_order / resolve_order.
 
 SONG TITLE: a [Title] section ([标题] and [歌名] work too; @title / Title: /
 标题： lines are also accepted). It is shown small on every slide, bottom-right
-by default (config: title size / align / margins), and names the document.
+(for "中文 | Dutch": the Chinese title on Chinese slides, the Dutch one on
+Dutch/English slides; smaller if it would not fit on one line) by default (config: title size / align / margins), and names the document.
 It also becomes a TITLE PAGE, the song's first slide (see title_page_slide):
     [Title] 使我们合一 | Breng ons samen   -> Chinese on top, Dutch below
     [Title] Breng ons samen | 使我们合一   -> Dutch/English on top, Chinese below
@@ -876,16 +877,45 @@ def layout_song(text, cfg, *, group_name="Lyrics", footer_title=None):
         valign = "middle"
     box = lyric_box(cfg)
 
-    title_info = None
+    # the small corner title shows ONE title, in the main language of each
+    # slide: "中文 | Dutch" -> 中文 on Chinese slides, Dutch on Dutch/English ones.
+    # It keeps its size, and only gets smaller if it would not fit on one line.
+    seps = cfg["markers"].get("translation_sep", DEFAULT_SEPS)
+    if isinstance(seps, (list, tuple)):
+        seps = "".join(seps)
+    corner = {}                              # "chinese"/"latin" -> title text
     if title:
-        # a CJK title needs a font with the glyphs
-        tfont, tfamily = pick_font(title, tcfg["font"], tcfg["family"], cfg["_cjk_font"])
-        h = tcfg["size"] * 2.2
-        x = tcfg["left_margin"]
-        w = slide_w - tcfg["left_margin"] - tcfg["right_margin"]
-        title_info = {"text": title, "font": tfont, "family": tfamily,
-                      "size": tcfg["size"], "align": tcfg["align"],
-                      "box": (x, slide_h - h - tcfg["bottom_margin"], w, h)}
+        parts = [p for p in split_pair(title, seps) if p] or [title]
+        for part in parts:
+            corner.setdefault("chinese" if has_cjk(part) else "latin", part)
+    title_infos = {}
+
+    def title_info(rows):
+        """The corner title for a slide with these rows (None: no title)."""
+        if not corner:
+            return None
+        prim = [r for r in rows if r.get("role") == "primary"]
+        n_cjk = sum(1 for r in prim if r.get("cjk"))
+        if prim and n_cjk * 2 != len(prim):
+            lang = "chinese" if n_cjk * 2 > len(prim) else "latin"
+        else:                    # no lyrics, or as many of each: the first one
+            lang = "chinese" if prim and prim[0].get("cjk") else None
+        text = corner.get(lang) or next(iter(corner.values()))
+        if text not in title_infos:
+            # a CJK title needs a font with the glyphs
+            tfont, tfamily = pick_font(text, tcfg["font"], tcfg["family"], cfg["_cjk_font"])
+            h = tcfg["size"] * 2.2
+            x = tcfg["left_margin"]
+            w = slide_w - tcfg["left_margin"] - tcfg["right_margin"]
+            # normal size, smaller only if it would not fit on one line
+            size = float(tcfg["size"])
+            em = _text_width_em(text, is_bold_font(tfont))
+            if em * size > w * 0.98:
+                size = max(round(size * 0.4), int(w * 0.98 / em))
+            title_infos[text] = {"text": text, "font": tfont, "family": tfamily,
+                                 "size": size, "align": tcfg["align"],
+                                 "box": (x, slide_h - h - tcfg["bottom_margin"], w, h)}
+        return title_infos[text]
 
     out_sections = []
     for sec in sections:
@@ -893,7 +923,7 @@ def layout_song(text, cfg, *, group_name="Lyrics", footer_title=None):
         for page_lines in paginate(sec["lines"], cfg["markers"]["page_break"]):
             rows = build_page_rows(page_lines, cfg)
             slides.append({"rows": rows, "box": box if rows else None,
-                           "valign": valign, "title": title_info})
+                           "valign": valign, "title": title_info(rows)})
         out_sections.append({"name": sec["name"],
                              "color": tuple(sec["color"] if sec["color"]
                                             else group_color(sec["name"])),

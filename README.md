@@ -122,7 +122,8 @@ licence, `web/pinyin-pro.LICENSE.txt`) for pinyin of lines edited live.
 https://youtu.be/xxxx
 ```
 
-- `[Title]` — song name: shown small in a corner, used as the document name,
+- `[Title]` — song name: shown small in a corner (one title per slide, in the
+  slide's main language; smaller if it wouldn't fit on one line), used as the document name,
   and made into a **title page**, the first slide of the song (its own group,
   "Title"). Put the part to show on top first:
   `中文 | Dutch` → Chinese title on top, Dutch/English below;
